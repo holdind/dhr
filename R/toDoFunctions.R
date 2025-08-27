@@ -1,7 +1,7 @@
 # To Do Functions. These are funcitons specifically geared towards making
 # working with my elaborate to do data set easier.
 
-#' @importFrom dplyr filter group_by left_join mutate rename select ungroup
+#' @importFrom dplyr filter group_by if_else left_join mutate rename select ungroup
 #' @importFrom lubridate days
 #' @importFrom magrittr %>%
 #' @importFrom readxl read_excel
@@ -25,14 +25,14 @@ NULL
 #' @export
 
 readToDoRituals <- function(inFile,ritualSheet='rituals',parentSheet='Ritual parentage',deetSheet='Ritual active range') {
-
+  
   minutesPerDay <- 24*60
-
+  
   nameList <- c('entryDate','id','tz','parent','project','dueDate','toDo','finDate','type','notes')
-
+  
   # to do details are stored in a separate sheet
   toDoDeets <- readxl::read_excel(inFile,sheet=deetSheet)
-
+  
   # parentage is stored in a separate sheet
   toDoParents <- readxl::read_excel(inFile,sheet=parentSheet) %>%
     dplyr::rename(notes=desc) %>%
@@ -40,7 +40,7 @@ readToDoRituals <- function(inFile,ritualSheet='rituals',parentSheet='Ritual par
       temp=round(as.numeric(parent),2),
       parent = ifelse(as.numeric(parent)%%1>0 & !is.na(temp),as.character(temp),parent)
     )
-
+  
   toDoData <- readxl::read_excel(inFile,sheet=ritualSheet,skip = 5,col_types='text') %>%
     dplyr::filter(id != 0) %>%
     tidyr::pivot_longer(
@@ -67,21 +67,22 @@ readToDoRituals <- function(inFile,ritualSheet='rituals',parentSheet='Ritual par
     tidyr::pivot_longer(
       sprintf('%s',seq(1:max(.$totalComps,na.rm=T))),
       names_to = 'compNum',
-      values_to = 'completionTime'
+      values_to = 'completionTime',
+      values_drop_na = T
     ) %>%
-    dplyr::filter(!(compNum > 1 & is.na(completionTime))) %>%
+    # dplyr::filter(!(compNum > 1)) %>%
     dplyr::group_by(id,idNum) %>%
     # The times are stored as both text and numeric values because, on certain
     # days, I complete multiple rituals necessitating listing multiple times. This
     # convention fucking sucks because it necessitates a complicated set of code
     # to extract those days and appropriately format them.
     dplyr::mutate(
-      idMaxComp = ifelse(max(compNum,na.rm = T) > 1,1,0),
+      idMaxComp = ifelse(totalComps > 1,1,0),
       excelTime = as.numeric(completionTime) * minutesPerDay,
       compDays = floor(excelTime/24/60),
       compHr = floor(excelTime/60)-(compDays*24),
       compMin = excelTime%%60,
-
+      
       textTime = ifelse(
         idMaxComp == 1,
         completionTime,
@@ -105,8 +106,18 @@ readToDoRituals <- function(inFile,ritualSheet='rituals',parentSheet='Ritual par
           ''
         )
       ),
-      completion = ifelse(
-        is.na(textTime),NA,sprintf('%s %s',date+lubridate::days(compDays),textTime)
+      completion = dplyr::if_else(
+        is.na(textTime),
+        NA,
+        sprintf(
+          '%s %s',
+          dplyr::if_else(
+            idMaxComp > 0,
+            date,
+            date+lubridate::days(compDays)
+          ),
+          textTime
+        )
       ),
       complete = as.POSIXct(completion, format = "%Y-%m-%d %H:%M",tz='UTC'),
       type = 'ritual',
@@ -118,10 +129,10 @@ readToDoRituals <- function(inFile,ritualSheet='rituals',parentSheet='Ritual par
     dplyr::select(
       date,id,tz,parent,project,dueDate,desc,complete,type,notes
     )
-
+  
   #rename all columns
   colnames(toDoData) <- nameList
-
+  
   return(toDoData)
 }
 
