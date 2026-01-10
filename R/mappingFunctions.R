@@ -150,15 +150,15 @@ routeCutterLinePoint <-  function(inputPolygon,cutGeometry,crsMatch,edgeBuffer) 
 #' @export
 
 subwayRoutes <- function(startStopDF,subwaySFDF) {
-
+  
   # Create rows to merge
   mergeRange <- subwaySFDF %>%
     as.data.frame() %>%
     dplyr::select(id,line,station_1,station_2,spur) %>%
     tidyr::gather(station_num,station,station_1:station_2)
-
+  
   # Train data set
-
+  
   trainRows <- startStopDF %>%
     as.data.frame() %>%
     janitor::clean_names(case = 'lower_camel') %>%
@@ -179,76 +179,81 @@ subwayRoutes <- function(startStopDF,subwaySFDF) {
       mergeRange,
       by = 'station'
     ) %>%
-    dplyr::group_by(transitID,line,position) %>%
+    dplyr::group_by(transitID,line,position,spur) %>%
     dplyr::mutate(rowPortion = 1/n()) %>%
     dplyr::group_by(transitID, line) %>%
     dplyr::mutate(maxRow = sum(rowPortion)) %>%
     dplyr::group_by(transitID) %>%
     dplyr::filter(maxRow == max(maxRow)) %>%
     as.data.frame()
-
+  
   trains <- data.frame()
-
+  
   for(tid in unique(trainRows$transitID)) {
-
+    
     miniSet <- trainRows %>%
       dplyr::filter(transitID == tid)
-
+    
     rteLine <- unique(miniSet$line)
     description <- unique(miniSet$Description)
     name <- unique(miniSet$Name)
     date <- unique(miniSet$date)
-
+    
     spurS <- unique(miniSet$spur[miniSet$position == 'start'])
     spurE <- unique(miniSet$spur[miniSet$position == 'end'])
-
-    spurVal <- unique(c(spurS,spurE))
-    if(is_empty(spurVal)) {
-      spurVal <- NA
-    }
-
+    
+    spurS_clean <- spurS[!is.na(spurS)]
+    spurE_clean <- spurE[!is.na(spurE)]
+    
+    # Prefer the more specific (single) spur; fall back to NA for shared trunk
+    spurVal <- dplyr::case_when(
+      length(spurS_clean) == 1 ~ spurS_clean,
+      length(spurE_clean) == 1 ~ spurE_clean,
+      TRUE ~ NA_character_
+    )
+    
     set1 <- miniSet$id[miniSet$position == 'start']
     set2 <- miniSet$id[miniSet$position == 'end']
-
+    
     # all combinations
     allCombos <- expand.grid(set1,set2) %>%
       dplyr::mutate(difference = abs(Var1-Var2))
-
+    
     keeper <- allCombos %>%
       dplyr::filter(difference == min(difference))
-
+    
     rteValues = c(keeper$Var1,keeper$Var2)
-
+    
     rteSegment <- subwaySFDF %>%
-
+      
       dplyr::filter(
         line == rteLine,
         id >= min(rteValues),
         id <= max(rteValues),
         spur %in% spurVal | is.na(spur)
       ) %>%
-
+      
       dplyr::mutate(transitID = tid) %>%
-
+      
       dplyr::arrange(id) %>%
-
+      
       dplyr::group_by(transitID) %>%
-
+      
       dplyr::summarise() %>%
-
+      
       dplyr::mutate(
         Description = description,
         Name = name,
         line = rteLine,
         date = date
       )
-
+    
     # Add the geometry to the list
     trains <- trains %>% rbind(rteSegment)
   }
-
+  
   finalDF <- trains %>% dplyr::select(line, date, geometry)
-
+  
   return(finalDF)
-
+  
 }
