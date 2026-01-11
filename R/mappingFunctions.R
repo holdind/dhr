@@ -206,11 +206,7 @@ subwayRoutes <- function(startStopDF,subwaySFDF) {
     spurE_clean <- spurE[!is.na(spurE)]
     
     # Prefer the more specific (single) spur; fall back to NA for shared trunk
-    spurVal <- dplyr::case_when(
-      length(spurS_clean) == 1 ~ spurS_clean,
-      length(spurE_clean) == 1 ~ spurE_clean,
-      TRUE ~ NA_character_
-    )
+    spurVal <- if(length(spurS_clean) == 1) spurS_clean else if(length(spurE_clean) == 1) spurE_clean else NA_character_
     
     set1 <- miniSet$id[miniSet$position == 'start']
     set2 <- miniSet$id[miniSet$position == 'end']
