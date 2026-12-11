@@ -150,8 +150,8 @@ routeCutterLinePoint <-  function(inputPolygon,cutGeometry,crsMatch,edgeBuffer) 
 #' @export
 
 subwayRoutes <- function(startStopDF,subwaySFDF) {
-  
-  # Create rows to merge
+  #
+  #   # Create rows to merge
   mergeRange <- subwaySFDF %>%
     as.data.frame() %>%
     dplyr::select(id,line,station_1,station_2,spur) %>%
@@ -169,11 +169,15 @@ subwayRoutes <- function(startStopDF,subwaySFDF) {
         row_number()%%2==0,'end','start'
       )
     ) %>%
-    dplyr::select(transitID,name,date,phase) %>%
+    dplyr::select(transitID,name,date,time,phase) %>%
     tidyr::pivot_wider(
-      values_from = name,
+      values_from = c(name,time),
       names_from = phase
     ) %>%
+    dplyr::rename(
+      start = name_start,
+      end = name_end
+    ) %>% 
     tidyr::gather(position,station,start:end) %>%
     dplyr::left_join(
       mergeRange,
@@ -198,6 +202,9 @@ subwayRoutes <- function(startStopDF,subwaySFDF) {
     description <- unique(miniSet$Description)
     name <- unique(miniSet$Name)
     date <- unique(miniSet$date)
+    startTime <- unique(miniSet$time_start)
+    endTime <- unique(miniSet$time_end)
+    
     
     spurS <- unique(miniSet$spur[miniSet$position == 'start'])
     spurE <- unique(miniSet$spur[miniSet$position == 'end'])
@@ -241,14 +248,16 @@ subwayRoutes <- function(startStopDF,subwaySFDF) {
         Description = description,
         Name = name,
         line = rteLine,
-        date = date
+        date = date,
+        startTime = startTime,
+        endTime = endTime
       )
     
     # Add the geometry to the list
     trains <- trains %>% rbind(rteSegment)
   }
   
-  finalDF <- trains %>% dplyr::select(line, date, geometry)
+  finalDF <- trains %>% dplyr::select(line, date, startTime ,endTime, geometry)
   
   return(finalDF)
   
